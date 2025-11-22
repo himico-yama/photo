@@ -1,342 +1,312 @@
-const sliderTrack = document.getElementById("sliderTrack");
-const sliderViewport = document.querySelector(".slider__viewport");
-const prevBtn = document.getElementById("prevBtn");
-const nextBtn = document.getElementById("nextBtn");
-const pillBar = document.getElementById("pillBar");
-const detailModal = document.getElementById("detailModal");
+const gallery = document.getElementById("gallery");
+const addPhotoBtn = document.getElementById("addPhoto");
+const photoInput = document.getElementById("photoInput");
+const modal = document.getElementById("detailModal");
+const modalClose = document.getElementById("modalClose");
 const modalImage = document.getElementById("modalImage");
-const modalCaption = document.getElementById("modalCaption");
+const captionInput = document.getElementById("captionInput");
 const likeBtn = document.getElementById("likeBtn");
 const likeCount = document.getElementById("likeCount");
 const commentList = document.getElementById("commentList");
 const commentForm = document.getElementById("commentForm");
 const commentInput = document.getElementById("commentInput");
-const closeModal = document.getElementById("closeModal");
-const cardTemplate = document.getElementById("cardTemplate");
-const fileInput = document.getElementById("fileInput");
-const captionInput = document.getElementById("captionInput");
-const uploadForm = document.getElementById("uploadForm");
-const dropzone = document.getElementById("dropzone");
-const scrollToFeed = document.getElementById("scrollToFeed");
-const openUploader = document.getElementById("openUploader");
-const selectedInfo = document.getElementById("selectedInfo");
-const cameraInput = document.getElementById("cameraInput");
-const cameraBtn = document.getElementById("cameraBtn");
 
-const makeId = () =>
-  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : `id-${Math.random().toString(16).slice(2)}`;
+const IMAGE_COUNT = 10;
+const STEP_X_VW = 14; // translateX step based on offset
+const BASE_Z = 200;
+const Z_STEP = 150;
+const SCALE_STEP = 0.08;
+const OPACITY_STEP = 0.18;
+const MIN_SCALE = 0.7;
+const MIN_OPACITY = 0.25;
+const SWIPE_THRESHOLD = 60;
 
 const state = {
-  photos: [
-    {
-      id: makeId(),
-      url: "https://images.unsplash.com/photo-1523419400524-223f0c1c744e?auto=format&fit=crop&w=800&q=80",
-      caption: "夕暮れの波にカメラを向けて",
-      likes: 12,
-      comments: ["海風が気持ちよさそう！", "色味が最高ですね"]
-    },
-    {
-      id: makeId(),
-      url: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=800&q=80",
-      caption: "仲間とのキャンプ。焚き火が最高のBGM",
-      likes: 19,
-      comments: ["あたたかそう", "キャンプ行きたい！"]
-    },
-    {
-      id: makeId(),
-      url: "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=800&q=80",
-      caption: "街のルーフトップで見つけた光の層",
-      likes: 9,
-      comments: ["この光の帯きれい", "雰囲気が映画みたい"]
-    },
-    {
-      id: makeId(),
-      url: "https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=800&q=80",
-      caption: "森の小道、音がふっと消える瞬間",
-      likes: 7,
-      comments: ["深呼吸したくなる", "ここ行ってみたい！"]
-    }
-  ],
-  currentIndex: 0,
-  selectedId: null,
-  selectedFiles: []
+  current: 1,
+  cards: [],
+  photos: [],
+  selectedPhotoIndex: null
 };
 
-function renderSlider() {
-  sliderTrack.innerHTML = "";
+const seeds = Array.from({ length: IMAGE_COUNT }, (_, index) => `picsum-${Date.now()}-${index}`);
 
-  state.photos.forEach((photo, index) => {
-    const card = cardTemplate.content.cloneNode(true);
-    const img = card.querySelector(".card__image");
-    const caption = card.querySelector(".caption");
-    const action = card.querySelector(".card__action");
-    const likeBadge = card.querySelector(".like-count");
-    const commentBadge = card.querySelector(".comment-count");
-
-    img.src = photo.url;
-    img.loading = "lazy";
-    caption.textContent = photo.caption || "キャプション未入力";
-    likeBadge.textContent = photo.likes;
-    commentBadge.textContent = photo.comments.length;
-
-    const openDetail = () => openModal(photo.id);
-    action.addEventListener("click", openDetail);
-    img.addEventListener("click", openDetail);
-
-    sliderTrack.appendChild(card);
-  });
-
-  renderPills();
-  updateSliderTransform();
+function buildItems() {
+  const items = [{ type: "upload" }];
+  state.photos.forEach((photo, idx) => items.push({ type: "photo", photoIndex: idx, photo }));
+  return items;
 }
 
-function renderPills() {
-  pillBar.innerHTML = "";
-  state.photos.forEach((_, index) => {
-    const pill = document.createElement("button");
-    pill.className = "pill";
-    pill.textContent = index + 1;
-    pill.addEventListener("click", () => goTo(index));
-    if (state.currentIndex === index) {
-      pill.classList.add("pill--active");
+function createCards() {
+  const items = buildItems();
+  gallery.innerHTML = "";
+  state.cards = [];
+
+  items.forEach((item, index) => {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.dataset.index = index.toString();
+
+    if (item.type === "upload") {
+      card.classList.add("card--upload");
+      const icon = document.createElement("div");
+      icon.textContent = "⬆";
+      icon.style.fontSize = "24px";
+      const text = document.createElement("div");
+      text.className = "upload-call";
+      text.innerHTML = "<strong>写真を追加</strong>タップまたはドロップ";
+      card.appendChild(icon);
+      card.appendChild(text);
+      card.addEventListener("click", handleAddPhotoClick);
+    } else {
+      card.dataset.photoIndex = item.photoIndex.toString();
+      const img = document.createElement("img");
+      img.src = item.photo.url;
+      img.alt = item.photo.caption || `投稿写真 ${index}`;
+      img.draggable = false;
+      const overlay = document.createElement("div");
+      overlay.className = "card__overlay";
+      const caption = document.createElement("div");
+      caption.className = "card__caption";
+      caption.textContent = item.photo.caption || "キャプションなし";
+      const meta = document.createElement("div");
+      meta.className = "card__meta";
+      meta.innerHTML = `♡ ${item.photo.likes} ・ 💬 ${item.photo.comments.length}`;
+      overlay.appendChild(caption);
+      overlay.appendChild(meta);
+      card.appendChild(img);
+      card.appendChild(overlay);
+      card.addEventListener("click", handleCardClick);
     }
-    pillBar.appendChild(pill);
+
+    gallery.appendChild(card);
+    state.cards.push(card);
   });
+
+  if (!state.cards.length) return;
+  const maxIndex = state.cards.length - 1;
+  if (state.current < 0 || state.current > maxIndex) {
+    state.current = Math.min(1, maxIndex); // default to first photo slot if exists
+  }
+  layout();
 }
 
-function updateSliderTransform() {
-  const card = sliderTrack.querySelector(".card");
-  if (!card) return;
-  const cardWidth = card.getBoundingClientRect().width + 16; // gap
-  sliderTrack.style.transform = `translateX(calc(${-state.currentIndex * cardWidth}px))`;
-  clampNavButtons();
-}
+function layout() {
+  state.cards.forEach((card, index) => {
+    const offset = index - state.current;
+    const translateX = offset * STEP_X_VW;
+    const translateZ = BASE_Z - Z_STEP * Math.abs(offset);
+    const scale = Math.max(MIN_SCALE, 1 - Math.abs(offset) * SCALE_STEP);
+    const opacity = Math.max(MIN_OPACITY, 1 - Math.abs(offset) * OPACITY_STEP);
+    const zIndex = 100 - Math.abs(offset);
 
-function clampNavButtons() {
-  prevBtn.disabled = state.currentIndex === 0;
-  nextBtn.disabled = state.currentIndex >= state.photos.length - 1;
-}
-
-function next() {
-  state.currentIndex = Math.min(state.currentIndex + 1, state.photos.length - 1);
-  updateSliderTransform();
-  highlightPills();
-}
-
-function prev() {
-  state.currentIndex = Math.max(state.currentIndex - 1, 0);
-  updateSliderTransform();
-  highlightPills();
+    card.style.zIndex = zIndex.toString();
+    card.style.opacity = opacity.toFixed(2);
+    card.style.transform = `translate3d(-50%, -50%, ${translateZ}px) translateX(${translateX}vw) scale(${scale})`;
+  });
 }
 
 function goTo(index) {
-  state.currentIndex = Math.max(0, Math.min(index, state.photos.length - 1));
-  updateSliderTransform();
-  highlightPills();
+  const clamped = Math.max(0, Math.min(index, state.cards.length - 1));
+  if (clamped === state.current) return;
+  state.current = clamped;
+  layout();
 }
 
-function highlightPills() {
-  [...pillBar.children].forEach((pill, index) => {
-    pill.classList.toggle("pill--active", index === state.currentIndex);
-  });
+function next() {
+  goTo(state.current + 1);
 }
 
-function openModal(photoId) {
-  const photo = state.photos.find((p) => p.id === photoId);
+function prev() {
+  goTo(state.current - 1);
+}
+
+function handleWheel(event) {
+  event.preventDefault();
+  const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+  if (delta > 0) {
+    next();
+  } else if (delta < 0) {
+    prev();
+  }
+}
+
+let dragStartX = 0;
+let dragging = false;
+let consumed = false;
+
+function pointerDown(x) {
+  dragging = true;
+  consumed = false;
+  dragStartX = x;
+}
+
+function pointerMove(x) {
+  if (!dragging) return;
+  const delta = x - dragStartX;
+  if (Math.abs(delta) > SWIPE_THRESHOLD && !consumed) {
+    consumed = true;
+    delta < 0 ? next() : prev();
+  }
+}
+
+function pointerUp() {
+  dragging = false;
+  dragStartX = 0;
+}
+
+function handleMouseDown(event) {
+  event.preventDefault();
+  pointerDown(event.clientX);
+}
+
+function handleMouseMove(event) {
+  pointerMove(event.clientX);
+}
+
+function handleTouchStart(event) {
+  if (!event.touches.length) return;
+  pointerDown(event.touches[0].clientX);
+  event.preventDefault();
+}
+
+function handleTouchMove(event) {
+  if (!event.touches.length) return;
+  pointerMove(event.touches[0].clientX);
+  event.preventDefault();
+}
+
+function handleCardClick(event) {
+  const target = event.currentTarget;
+  const photoIndex = Number(target.dataset.photoIndex);
+  if (Number.isNaN(photoIndex)) {
+    handleAddPhotoClick();
+    return;
+  }
+  const itemsIndex = Number(target.dataset.index);
+  goTo(itemsIndex);
+  openModal(photoIndex);
+}
+
+function handleAddPhotoClick() {
+  photoInput.click();
+}
+
+function handlePhotoInput(event) {
+  const files = [...event.target.files].filter((file) => file.type.startsWith("image/"));
+  addFiles(files);
+  photoInput.value = "";
+}
+
+function addFiles(files) {
+  if (!files.length) return;
+
+  Promise.all(
+    files.map(
+      (file) =>
+        new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (e) => resolve(e.target?.result);
+          reader.readAsDataURL(file);
+        })
+    )
+  )
+    .then((dataUrls) => {
+      const newPhotos = dataUrls.map((url, idx) => ({
+        url,
+        caption: files[idx]?.name || "",
+        likes: 0,
+        comments: []
+      }));
+      state.photos = newPhotos.concat(state.photos);
+      state.current = Math.min(1, state.photos.length); // keep first photo in view
+      createCards();
+    })
+    .catch(() => {});
+}
+
+function openModal(photoIndex) {
+  const photo = state.photos[photoIndex];
   if (!photo) return;
-  state.selectedId = photoId;
+  state.selectedPhotoIndex = photoIndex;
   modalImage.src = photo.url;
-  modalCaption.textContent = photo.caption || "キャプション未入力";
+  captionInput.value = photo.caption || "";
   likeCount.textContent = photo.likes;
+  renderComments(photo);
+  modal.showModal();
+}
+
+function closeModal() {
+  state.selectedPhotoIndex = null;
+  modal.close();
+}
+
+function renderComments(photo) {
   commentList.innerHTML = "";
   photo.comments.forEach((c) => {
     const li = document.createElement("li");
     li.textContent = c;
     commentList.appendChild(li);
   });
-  detailModal.showModal();
 }
 
-function closeModalDialog() {
-  state.selectedId = null;
-  detailModal.close();
-}
-
-function likeSelected() {
-  const photo = state.photos.find((p) => p.id === state.selectedId);
-  if (!photo) return;
+function handleLike() {
+  if (state.selectedPhotoIndex === null) return;
+  const photo = state.photos[state.selectedPhotoIndex];
   photo.likes += 1;
   likeCount.textContent = photo.likes;
-  renderSlider();
+  createCards();
 }
 
-function addComment(e) {
-  e.preventDefault();
+function handleCaptionInput() {
+  if (state.selectedPhotoIndex === null) return;
+  const photo = state.photos[state.selectedPhotoIndex];
+  photo.caption = captionInput.value.trim();
+  createCards();
+}
+
+function handleCommentSubmit(event) {
+  event.preventDefault();
+  if (state.selectedPhotoIndex === null) return;
   const text = commentInput.value.trim();
   if (!text) return;
-  const photo = state.photos.find((p) => p.id === state.selectedId);
-  if (!photo) return;
+  const photo = state.photos[state.selectedPhotoIndex];
   photo.comments.push(text);
   commentInput.value = "";
-  openModal(photo.id);
-  renderSlider();
+  renderComments(photo);
+  createCards();
 }
 
-function handleUpload(e) {
-  e.preventDefault();
-  const filesFromInput = [...fileInput.files].filter((file) => file.type.startsWith("image/"));
-  const filesFromState = state.selectedFiles.filter((file) => file.type.startsWith("image/"));
-  const files = filesFromState.length ? filesFromState : filesFromInput;
-  if (!files.length) {
-    toast("画像ファイルを選択してください");
-    return;
-  }
-  const caption = captionInput.value.trim();
-  const readers = files.map(
-    (file) =>
-      new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = (evt) => resolve({ name: file.name, data: evt.target.result });
-        reader.readAsDataURL(file);
-      })
-  );
+function bindEvents() {
+  gallery.addEventListener("wheel", handleWheel, { passive: false });
+  gallery.addEventListener("mousedown", handleMouseDown);
+  window.addEventListener("mousemove", handleMouseMove);
+  window.addEventListener("mouseup", pointerUp);
 
-  Promise.all(readers).then((images) => {
-    images.forEach((img, idx) => {
-      state.photos.unshift({
-        id: makeId(),
-        url: img.data,
-        caption: caption || `${img.name} のアップロード`,
-        likes: 0,
-        comments: []
-      });
-    });
-    state.currentIndex = 0;
-    renderSlider();
-    toast(`${images.length}枚アップロードしました`);
-    uploadForm.reset();
-    state.selectedFiles = [];
-    updateSelectedInfo();
-    fileInput.value = "";
-  });
-}
-
-function toast(message) {
-  let toastEl = document.querySelector(".toast");
-  if (!toastEl) {
-    toastEl = document.createElement("div");
-    toastEl.className = "toast";
-    document.body.appendChild(toastEl);
-  }
-  toastEl.textContent = message;
-  toastEl.classList.add("is-visible");
-  setTimeout(() => toastEl.classList.remove("is-visible"), 2200);
-}
-
-function setupDragAndDrop() {
-  ["dragenter", "dragover", "dragleave", "drop"].forEach((eventName) => {
-    dropzone.addEventListener(eventName, (event) => event.preventDefault());
-  });
-
-  ["dragenter", "dragover"].forEach((eventName) => {
-    dropzone.addEventListener(eventName, () => dropzone.classList.add("is-hover"));
-  });
-
-  ["dragleave", "drop"].forEach((eventName) => {
-    dropzone.addEventListener(eventName, () => dropzone.classList.remove("is-hover"));
-  });
-
-  dropzone.addEventListener("drop", (event) => {
-    const files = [...event.dataTransfer.files].filter((file) => file.type.startsWith("image/"));
-    if (!files.length) return;
-    state.selectedFiles = files;
-    updateSelectedInfo();
-    toast(`${files.length}枚を選択しました`);
-  });
-
-  dropzone.addEventListener("click", () => fileInput.click());
-}
-
-function handleFileSelection(event) {
-  const files = [...event.target.files].filter((file) => file.type.startsWith("image/"));
-  if (!files.length) {
-    state.selectedFiles = [];
-    updateSelectedInfo();
-    toast("画像ファイルを選択してください");
-    return;
-  }
-  state.selectedFiles = files;
-  toast(`${state.selectedFiles.length}枚を選択しました`);
-  updateSelectedInfo();
-}
-
-function openFilePicker() {
-  fileInput.click();
-}
-
-function openCameraPicker() {
-  if (!cameraInput) return openFilePicker();
-  cameraInput.click();
-}
-
-function updateSelectedInfo() {
-  const files = state.selectedFiles.length ? state.selectedFiles : [...fileInput.files];
-  if (!files.length) {
-    selectedInfo.textContent = "選択された画像はありません";
-    return;
-  }
-  const names = files.map((f) => f.name).join(", ");
-  selectedInfo.textContent = `${files.length}枚選択: ${names}`;
-}
-
-function setupSwipe() {
-  let startX = 0;
-  let deltaX = 0;
-  const threshold = 40;
-
-  sliderViewport.addEventListener("pointerdown", (e) => {
-    startX = e.clientX;
-    deltaX = 0;
-  });
-
-  sliderViewport.addEventListener("pointermove", (e) => {
-    if (!startX) return;
-    deltaX = e.clientX - startX;
-  });
-
-  sliderViewport.addEventListener("pointerup", () => {
-    if (Math.abs(deltaX) > threshold) {
-      deltaX < 0 ? next() : prev();
+  gallery.addEventListener("touchstart", handleTouchStart, { passive: false });
+  gallery.addEventListener("touchmove", handleTouchMove, { passive: false });
+  gallery.addEventListener("touchend", pointerUp);
+  gallery.addEventListener("touchcancel", pointerUp);
+  if (addPhotoBtn) addPhotoBtn.addEventListener("click", handleAddPhotoClick);
+  if (photoInput) photoInput.addEventListener("change", handlePhotoInput);
+  if (modalClose) modalClose.addEventListener("click", closeModal);
+  if (modal) modal.addEventListener("click", (e) => {
+    const rect = modal.querySelector(".modal__content")?.getBoundingClientRect();
+    if (!rect) return;
+    const { clientX: x, clientY: y } = e;
+    if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) {
+      closeModal();
     }
-    startX = 0;
   });
-
-  sliderViewport.addEventListener("touchstart", () => (startX = 0)); // reset if touchend cancels
+  if (likeBtn) likeBtn.addEventListener("click", handleLike);
+  if (captionInput) captionInput.addEventListener("input", handleCaptionInput);
+  if (commentForm) commentForm.addEventListener("submit", handleCommentSubmit);
 }
 
-prevBtn.addEventListener("click", prev);
-nextBtn.addEventListener("click", next);
-closeModal.addEventListener("click", closeModalDialog);
-likeBtn.addEventListener("click", likeSelected);
-commentForm.addEventListener("submit", addComment);
-uploadForm.addEventListener("submit", handleUpload);
-scrollToFeed.addEventListener("click", () => document.getElementById("feed").scrollIntoView({ behavior: "smooth" }));
-openUploader.addEventListener("click", () => {
-  document.getElementById("uploader").scrollIntoView({ behavior: "smooth" });
-});
-fileInput.addEventListener("change", handleFileSelection);
-if (cameraInput) {
-  cameraInput.addEventListener("change", handleFileSelection);
-}
-if (cameraBtn) {
-  cameraBtn.addEventListener("click", openCameraPicker);
-}
-
-setupDragAndDrop();
-setupSwipe();
-renderPills();
-renderSlider();
-clampNavButtons();
-updateSelectedInfo();
+state.photos = seeds.map((seed, idx) => ({
+  url: `https://picsum.photos/seed/${seed}/900/1600`,
+  caption: `サンプル ${idx + 1}`,
+  likes: 0,
+  comments: []
+}));
+createCards();
+bindEvents();

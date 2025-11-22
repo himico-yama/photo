@@ -3,137 +3,53 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Swipe Gallery</title>
+  <title>3D Swipe Gallery</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="page">
-    <header class="hero">
-      <div class="hero__text">
-        <p class="eyebrow">みんなの瞬間をスワイプ</p>
-        <h1>Swipe Gallery</h1>
-        <p class="lede">スマホからすぐに投稿して、カードをスワイプしながらいいね・コメント・キャプションを楽しめる写真スペース。</p>
-        <div class="hero__actions">
-          <button class="button primary" id="openUploader">写真を追加</button>
-          <button class="button ghost" id="scrollToFeed">フィードへ移動</button>
-        </div>
-      </div>
-      <div class="hero__art">
-        <div class="orb orb--one"></div>
-        <div class="orb orb--two"></div>
-        <div class="orb orb--three"></div>
-        <div class="phone">
-          <div class="phone__screen">
-            <div class="glow"></div>
-            <div class="phone__badge">NEW</div>
-            <div class="phone__hint">右へスワイプ ▶︎</div>
-          </div>
-        </div>
-      </div>
+  <main class="page">
+    <header class="intro">
+      <p class="eyebrow">立体スライド</p>
+      <h1>重なり合う 3D カードギャラリー</h1>
+      <p class="lede">ホイール・クリック・ドラッグ/スワイプで左右に送れる、投稿画像を重ねた縦長カードスライダーです。</p>
     </header>
 
-    <main>
-      <section class="uploader" id="uploader">
-        <div class="uploader__head">
-          <div>
-            <p class="eyebrow">投稿</p>
-            <h2>スマホからそのままアップロード</h2>
-            <p class="lede">複数枚まとめてもOK。キャプションをつけてカードに並べよう。</p>
-          </div>
-          <div class="chip">ドラッグ & ドロップ対応</div>
+    <div class="gallery" id="gallery" aria-live="polite"></div>
+
+    <dialog id="detailModal" class="modal">
+      <div class="modal__content">
+        <button class="modal__close" id="modalClose" aria-label="閉じる">×</button>
+        <div class="modal__media">
+          <img id="modalImage" alt="選択した画像">
         </div>
-        <form class="uploader__form" id="uploadForm">
-          <label class="dropzone" id="dropzone">
-            <input type="file" id="fileInput" accept="image/*" capture="environment" multiple hidden>
-            <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
-            <div class="dropzone__inner">
-              <div class="dropzone__icon">⬆︎</div>
-              <p>画像をここにドロップ / タップ</p>
-              <small>対応: jpg, png, heic, webp など</small>
-            </div>
+        <div class="modal__body">
+          <label class="field">
+            <span>キャプション</span>
+            <input type="text" id="captionInput" placeholder="キャプションを入力">
           </label>
-          <div class="selected-info" id="selectedInfo">選択された画像はありません</div>
-          <div class="uploader__fields">
-            <label class="field">
-              <span>キャプション (任意)</span>
-              <input type="text" id="captionInput" placeholder="例: 青空の下でピクニック">
-            </label>
-            <div class="uploader__actions">
-              <button type="button" class="button ghost" id="cameraBtn">カメラで撮影</button>
-              <button type="submit" class="button primary">アップロード</button>
-            </div>
+          <div class="like-row">
+            <button class="pill" id="likeBtn">♡ <span id="likeCount">0</span></button>
           </div>
-        </form>
-      </section>
-
-      <section class="feed" id="feed">
-        <div class="feed__head">
-          <div>
-            <p class="eyebrow">フィード</p>
-            <h2>カードをスワイプして楽しむ</h2>
-            <p class="lede">好きな写真をタップすると拡大して、いいね・コメントできます。</p>
+          <div class="comments">
+            <p class="label">コメント</p>
+            <ul id="commentList" class="comment-list"></ul>
+            <form id="commentForm" class="comment-form">
+              <input type="text" id="commentInput" placeholder="コメントを書く">
+              <button type="submit" class="pill pill--ghost">送信</button>
+            </form>
           </div>
-          <div class="pills" id="pillBar"></div>
-        </div>
-
-        <div class="slider" id="slider">
-          <button class="slider__nav" id="prevBtn" aria-label="前へ">‹</button>
-          <div class="slider__viewport">
-            <div class="slider__track" id="sliderTrack"></div>
-          </div>
-          <button class="slider__nav" id="nextBtn" aria-label="次へ">›</button>
-        </div>
-      </section>
-    </main>
-  </div>
-
-  <dialog class="modal" id="detailModal">
-    <div class="modal__content">
-      <button class="modal__close" id="closeModal">×</button>
-      <div class="modal__media">
-        <img id="modalImage" alt="選択された写真">
-      </div>
-      <div class="modal__meta">
-        <div class="modal__row">
-          <div>
-            <p class="eyebrow">キャプション</p>
-            <p class="caption" id="modalCaption"></p>
-          </div>
-          <button class="pill" id="likeBtn">♡ <span id="likeCount">0</span></button>
-        </div>
-        <div class="modal__comments">
-          <p class="eyebrow">コメント</p>
-          <ul id="commentList" class="comment-list"></ul>
-          <form class="comment-form" id="commentForm">
-            <input type="text" id="commentInput" placeholder="コメントを書く">
-            <button type="submit" class="button ghost">送信</button>
-          </form>
         </div>
       </div>
+    </dialog>
+
+    <div class="hidden-controls">
+      <button id="addPhoto" type="button">写真を選択</button>
+      <input type="file" id="photoInput" accept="image/*" multiple>
     </div>
-  </dialog>
-
-  <template id="cardTemplate">
-    <article class="card">
-      <div class="card__image-wrap">
-        <img class="card__image" alt="ユーザー投稿">
-        <div class="card__overlay">
-          <button class="button ghost card__action">詳しく見る</button>
-          <div class="card__stats">
-            <span class="pill pill--ghost like-pill">♡ <span class="like-count">0</span></span>
-            <span class="pill pill--ghost comment-pill">💬 <span class="comment-count">0</span></span>
-          </div>
-        </div>
-      </div>
-      <div class="card__body">
-        <p class="caption"></p>
-      </div>
-    </article>
-  </template>
-
+  </main>
   <script src="script.js"></script>
 </body>
 </html>
